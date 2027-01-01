@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Dagbok">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#e6e9e6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121716" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <style>
@@ -41,6 +43,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 2px;text-de
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:46px;max-width:100%;min-width:0}
 textarea{width:100%;min-height:80px;resize:vertical}
+input[type=time],input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;text-align:left}
+button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 label{display:flex;flex-direction:column;gap:4px;font-size:15px;color:var(--muted);min-width:0}
 label input,label select,label textarea{color:var(--ink);font-size:17px}
 .grow{flex:1 1 130px}
@@ -181,11 +185,17 @@ function upgrade(o){
 const data=()=>demo||S;
 const cfg=()=>data().settings;
 const getDay=d=>data().months[d.slice(0,7)]?.[d.slice(8)]||{};
+function tidy(D,m,k){
+  const e=D.months[m]?.[k];if(!e)return;
+  for(const[key,v]of Object.entries(e))if(v==null||v===false||v===''||(Array.isArray(v)&&!v.length))delete e[key];
+  if(e.actv){for(const n in e.actv){for(const u in e.actv[n])if(!e.actv[n][u])delete e.actv[n][u];if(!Object.keys(e.actv[n]).length)delete e.actv[n]}if(!Object.keys(e.actv).length)delete e.actv}
+  if(!Object.keys(e).length)delete D.months[m][k];
+}
 function edit(fn){
   if(!ready&&!demo)return;
   const D=data(),m=date.slice(0,7),k=date.slice(8);
   D.months[m]=D.months[m]||{};
-  const e=D.months[m][k]||{};fn(e);D.months[m][k]=e;
+  const e=D.months[m][k]||{};fn(e);D.months[m][k]=e;tidy(D,m,k);
   persist('m-'+m);render();
 }
 function editCfg(fn){if(!ready&&!demo)return;fn(cfg());persist('settings');render()}
@@ -198,9 +208,10 @@ const typing=()=>{const a=document.activeElement;return a&&/INPUT|TEXTAREA|SELEC
 function treatCard(){
   const rows=cfg().treat.map(t=>{
     const last=[...t.dates].filter(d=>d<=date).sort().pop();
-    if(!last)return `<p><b>${esc(t.name)}</b><br><span class="muted">Ingen dato lagt inn ennå. Legg den inn under Oppsett.</span></p>`;
+    const plan=[...t.dates].filter(d=>d>date).sort()[0];
+    if(!last)return `<p><b>${esc(t.name)}</b><br><span class="muted">${plan?'Planlagt '+short(plan):'Ingen dato lagt inn ennå. Legg den inn under Oppsett.'}</span></p>`;
     const next=addDays(last,t.weeks*7),left=diff(date,next);
-    return `<p><b>${esc(t.name)}</b> · uke ${Math.floor(diff(last,date)/7)+1} av ${t.weeks}<br><span class="muted">Neste rundt ${short(next)} (${left>=0?'om '+left+' dager':-left+' dager over tiden'})</span></p>`;
+    return `<p><b>${esc(t.name)}</b> · uke ${Math.floor(diff(last,date)/7)+1} av ${t.weeks}<br><span class="muted">${plan?'Neste planlagt '+short(plan):'Neste omkring '+short(next)+' ('+(left>=0?'om '+left+' dager':-left+' dager over tiden')+')'}</span></p>`;
   }).join('');
   return rows?`<section class="card"><h2>Behandling</h2>${rows}</section>`:'';
 }
@@ -214,6 +225,7 @@ function viewDay(){
     <button type="button" data-a="step" data-v="1" aria-label="Neste dag" ${date>=today()?'disabled':''}>›</button></div>
   <div class="big"><button type="button" class="${e.status==='free'?'free':''}" data-a="status" data-v="free" aria-pressed="${e.status==='free'}">Helt fri dag</button>
     <button type="button" data-a="status" data-v="head" aria-pressed="${head}">Hodepine</button></div>`;
+  if(!e.status&&Object.keys(e).length)h+='<p class="warn">Velg «Helt fri dag» eller «Hodepine», så teller dagen med i rapporten.</p>';
   if(head){
     h+=`<section class="card"><h2>Hvor kraftig er hodepinen?</h2>${scale('pain',pain(e),true)}<p class="muted">1 = så vidt merkbar · 10 = verst tenkelig</p>
       <div class="row"><button type="button" data-a="migraine" aria-pressed="${!!e.migraine}">Dette er migrene</button></div>
@@ -395,13 +407,22 @@ function render(){
   let top='';
   if(demo)top+='<p class="warn">Eksempeldata. Ingenting lagres. <button type="button" class="link" data-a="nodemo">Avslutt eksempelet</button></p>';
   else if(msg)top+=`<p class="warn" role="alert">${msg}</p>`;
-  else if(mode==='local')top+='<p class="muted">Lagres bare i nettleseren på denne enheten.</p>';
+  else if(mode==='local')top+='<p class="muted">Lagres bare på denne enheten.</p>';
   else if(mode==='none')top+='<p class="warn">Denne nettleseren kan ikke lagre. Registreringene forsvinner når du lukker siden.</p>';
   if(!ready&&!demo){$app.innerHTML=top+'<p>Henter dagboken …</p>';return}
   if(mode==='local'&&!demo){
     let last=null;try{last=localStorage.getItem(LS+'-kopi')}catch(e){}
-    const logged=Object.values(S.months).reduce((n,m)=>n+Object.keys(m).length,0);
+    const logged=Object.values(S.months).reduce((n,m)=>n+Object.values(m).filter(e=>Object.keys(e).length).length,0);
     if(logged>=7&&(!last||diff(last,today())>=7))top+='<p class="warn">Det er på tide med en sikkerhetskopi. Den lages under Oppsett.</p>';
+  }
+  if(!demo&&tab==='day'){
+    const ios=/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone&&!window.claude;
+    if(ios)top+='<p class="warn">Før du begynner: trykk delingsikonet og velg «Legg til på Hjem-skjerm». Bruk så alltid ikonet. Det du fører i Safari, følger ikke med dit.</p>';
+    if(!S.settings.welcomed&&!Object.values(S.months).some(m=>Object.keys(m).length))top+=`<section class="card"><h2>Velkommen til dagboken din</h2>
+      <p>Den er laget for å finne mønstre: hva som gjør hodepinen verre, og hva som hjelper.</p>
+      <p><b>1.</b> Legg inn medisinene og behandlingsdatoene under Oppsett.<br><b>2.</b> Før hver dag, også de gode.<br><b>3.</b> Ta med rapporten til lege og nevrolog.</p>
+      <p class="muted">Bare fyll ut det du orker. På en vond dag holder det med «Hodepine» og et tall.</p>
+      <div class="row"><button type="button" class="primary" data-a="welcome">Sett i gang</button></div></section>`;
   }
   $app.innerHTML=top+{day:viewDay,cal:viewCal,rep:viewRep,set:viewSet}[tab]();
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
@@ -428,6 +449,7 @@ function makeDemo(){
 }
 
 /* ---------- handlinger ---------- */
+const sure=t=>!!window.claude||confirm(t);
 const status=t=>{const el=document.getElementById('status');if(el)el.textContent=t};
 async function saveFile(filename,content){
   if(dl){try{await dl.save({filename,data:content});status('Filen er lagret.');return true}catch(e){status('Filen ble ikke lagret.');return false}}
@@ -438,9 +460,19 @@ async function saveFile(filename,content){
   }else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=filename;a.click()}
   return true;
 }
+let seen=today();
+function newDay(){
+  const t=today();if(t===seen)return false;
+  if(date===seen)date=t;
+  if(calM===seen.slice(0,7))calM=t.slice(0,7);
+  seen=t;render();return true;
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)newDay()});
+addEventListener('pageshow',newDay);
+setInterval(()=>{if(!document.hidden&&!typing())newDay()},60000);
 document.querySelector('nav').addEventListener('click',ev=>{const b=ev.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;if(tab==='day')date=today();render();scrollTo(0,0)});
 $app.addEventListener('click',ev=>{
-  const b=ev.target.closest('[data-a]');if(!b)return;
+  const b=ev.target.closest('[data-a]');if(!b||newDay())return;
   const{a,v,g,i}=b.dataset;
   const go={
     step:()=>{date=addDays(date,+v);render()},
@@ -454,7 +486,7 @@ $app.addEventListener('click',ev=>{
     stress:()=>edit(e=>{e.stress=e.stress===+v?null:+v}),
     period:()=>edit(e=>{e.period=!e.period}),
     take:()=>{const m=cfg().meds.find(x=>x.id===v);edit(e=>{(e.meds=e.meds||[]).push({name:m.name,dose:m.dose,type:m.type,time:date===today()?nowTime():''})})},
-    delmed:()=>edit(e=>e.meds.splice(+v,1)),
+    delmed:()=>sure('Fjerne denne dosen?')&&edit(e=>e.meds.splice(+v,1)),
     effect:()=>edit(e=>{e.meds[+i].effect=v}),
     tab:()=>{tab=v;render();scrollTo(0,0)},
     month:()=>{calM=shiftMonth(calM,+v);render()},
@@ -466,17 +498,18 @@ $app.addEventListener('click',ev=>{
     save:()=>{const css=document.querySelector('style').textContent;saveFile('hodepinerapport-'+today()+'.html',`<!DOCTYPE html><html lang="nb" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hodepinerapport</title><style>${css}.card{break-inside:avoid}</style><body><main style="padding-top:16px"><h1>Hodepinerapport</h1>${demo?'<p class="warn">Eksempeldata</p>':''}${report()}</main>`)},
     backup:async()=>{if(await saveFile('hodepinedagbok-kopi-'+today()+'.json',JSON.stringify(S))){try{localStorage.setItem(LS+'-kopi',today())}catch(e){}render();status('Kopien er laget.')}},
     addmed:()=>{const name=document.getElementById('mname').value.trim();if(!name)return document.getElementById('mname').focus();const dose=document.getElementById('mdose').value.trim(),type=document.getElementById('mtype').value;editCfg(c=>c.meds.push({id:uid(),name,dose,type}))},
-    remmed:()=>editCfg(c=>c.meds=c.meds.filter(m=>m.id!==v)),
+    remmed:()=>sure('Fjerne medisinen fra listen? Det du har ført, blir stående.')&&editCfg(c=>c.meds=c.meds.filter(m=>m.id!==v)),
     adddate:()=>{const d=document.getElementById('td-'+i).value;if(d)editCfg(c=>{const t=c.treat.find(x=>x.id===i);if(!t.dates.includes(d))t.dates.push(d)})},
-    deldate:()=>editCfg(c=>{const t=c.treat.find(x=>x.id===i);t.dates=t.dates.filter(x=>x!==v)}),
+    deldate:()=>sure('Fjerne denne behandlingsdatoen?')&&editCfg(c=>{const t=c.treat.find(x=>x.id===i);t.dates=t.dates.filter(x=>x!==v)}),
     additem:()=>{const n=document.getElementById('new-'+g).value.trim();if(n)editCfg(c=>{if(!c[g].includes(n))c[g].push(n)})},
-    delitem:()=>editCfg(c=>c[g]=c[g].filter(x=>x!==v)),
+    delitem:()=>sure('Fjerne «'+v+'» fra listen?')&&editCfg(c=>c[g]=c[g].filter(x=>x!==v)),
+    welcome:()=>editCfg(c=>c.welcomed=true),
     theme:()=>{if(!v)delete document.documentElement.dataset.theme;editCfg(c=>c.theme=v)}
   };
   go[a]?.();
 });
 $app.addEventListener('change',ev=>{
-  const el=ev.target,f=el.dataset.f,i=el.dataset.i;
+  const el=ev.target;
   if(el.id==='import'){
     const file=el.files[0];if(!file)return;
     if(demo)return status('Avslutt eksempelet først.');
@@ -488,6 +521,11 @@ $app.addEventListener('change',ev=>{
     }).catch(()=>status('Filen er ikke en kopi fra denne dagboken.'));
     return;
   }
+  saveField(el);
+});
+$app.addEventListener('input',ev=>{if(mode==='local'&&ev.target.dataset.f&&ev.target.dataset.f!=='tweeks')saveField(ev.target)});
+function saveField(el){
+  const f=el.dataset.f,i=el.dataset.i;
   if(!f)return;
   const v=el.value;
   /* lagre uten å tegne på nytt, så neste felt beholder fokus */
@@ -497,9 +535,10 @@ $app.addEventListener('change',ev=>{
   const m=date.slice(0,7),k=date.slice(8);
   D.months[m]=D.months[m]||{};const e=D.months[m][k]||(D.months[m][k]={});
   if(f==='medtime')e.meds[+i].time=v;else if(f==='actv'){e.actv=e.actv||{};(e.actv[i]=e.actv[i]||{})[el.dataset.k]=v}else e[f]=v;
-  persist('m-'+m);
-});
+  tidy(D,m,k);persist('m-'+m);
+}
 render();boot();
+if(!window.claude&&'serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
