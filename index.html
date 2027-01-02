@@ -120,7 +120,7 @@ const OPT={
   trig:['Stress','Mat','Drikke','Menstruasjon','Fysisk anstrengelse','Nakkebevegelser','Dårlig søvn','Vær','Lys eller lyd']
 };
 const TYPES={triptan:'Triptan',gepant:'CGRP-hemmer (gepant)',simple:'Paracetamol / betennelsesdempende',combo:'Kombinasjon / opioid',other:'Annet ved anfall',prev:'Forebyggende'};
-const DEFAULTS={name:'',theme:'',meds:[],acts:['Gåtur','Jogging','Sykling','Styrke','Kondisjon','Yoga','Meditasjon'],km:KM,v:2,food:['Frokost','Lunsj','Middag','Kveldsmat','Nok vann','Kaffe','Alkohol','Hoppet over måltid'],
+const DEFAULTS={name:'',theme:'',meds:[],acts:['Gåtur','Jogging','Sykling','Isbading','Styrke','Kondisjon','Meditasjon','Yoga'],km:KM,v:3,food:['Frokost','Lunsj','Middag','Kveldsmat','Nok vann','Kaffe','Alkohol','Hoppet over måltid'],
   treat:[{id:'t1',name:'Behandling 1',weeks:12,dates:[]},{id:'t2',name:'Behandling 2',weeks:12,dates:[]}]};
 
 let S={settings:clone(DEFAULTS),months:{}};
@@ -181,6 +181,8 @@ async function boot(){
 function upgrade(o){
   const c={...clone(DEFAULTS),...o};
   if(!o.v&&o.acts)c.acts=[...new Set([...o.acts,'Jogging','Sykling'])];
+  if((o.v||1)<3&&o.acts)c.acts=[...new Set([...c.acts===o.acts?o.acts:c.acts,'Isbading'])];
+  c.v=3;
   return c;
 }
 const data=()=>demo||S;
